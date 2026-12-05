@@ -14,7 +14,7 @@ dependencies = ["httpx>=0.24"]
 
 [project.urls]
 Homepage = "https://banklink.co.za"
-Repository = "https://github.com/aurvex-labs/banklink-python"
+Repository = "https://github.com/banklinkza/banklink-python"
 Documentation = "https://docs.banklink.co.za"
 
 [tool.hatch.build.targets.sdist.force-include]
