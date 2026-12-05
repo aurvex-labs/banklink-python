@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable, Dict, Optional, Union, List
 
 from ..types import Account, ListResponse, SyncResult
 
@@ -38,9 +38,10 @@ class Accounts:
         raw = self._client.get(f"/accounts/{account_id}")
         return _parse_account(raw)
 
-    def sync(self, account_id: str) -> SyncResult:
+    def sync(self, account_id: str, *, on_progress: Optional[Callable] = None, credentials: Optional[Dict[str, str]] = None, accounts: Optional[Union[str, List[str]]] = None) -> SyncResult:
         """Trigger an on-demand sync for the given account."""
-        raw = self._client.post(f"/accounts/{account_id}/sync")
+        raw = self._client.post(f"/accounts/{account_id}/sync", body={"credentials": credentials, "accounts": accounts}, on_progress=on_progress)
+        raw = raw.get("data", raw)
         return SyncResult(
             synced=raw["synced"],
             skipped=raw["skipped"],
@@ -66,9 +67,10 @@ class AsyncAccounts:
         raw = await self._client.get(f"/accounts/{account_id}")
         return _parse_account(raw)
 
-    async def sync(self, account_id: str) -> SyncResult:
+    async def sync(self, account_id: str, *, on_progress: Optional[Callable] = None, credentials: Optional[Dict[str, str]] = None, accounts: Optional[Union[str, List[str]]] = None) -> SyncResult:
         """Trigger an on-demand sync for the given account."""
-        raw = await self._client.post(f"/accounts/{account_id}/sync")
+        raw = await self._client.post(f"/accounts/{account_id}/sync", body={"credentials": credentials, "accounts": accounts}, on_progress=on_progress)
+        raw = raw.get("data", raw)
         return SyncResult(
             synced=raw["synced"],
             skipped=raw["skipped"],

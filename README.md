@@ -1,6 +1,6 @@
 # Banklink Python SDK
 
-Official Python SDK for the [Banklink](https://banklink.co.za) Open Finance API. Link South African bank accounts, ingest transactions, and deliver them anywhere.
+Official Python SDK for the [Banklink](https://banklink.co.za) Open Finance API. Fetch data from South African bank accounts with v1 or with customer-held keys in v2.
 
 ## Install
 
@@ -8,7 +8,40 @@ Official Python SDK for the [Banklink](https://banklink.co.za) Open Finance API.
 pip install banklink
 ```
 
-## Quick Start
+## v2 with customer-held keys
+
+Use `banklink` 0.3.0 or later, Python 3.9 or later, and Node.js 22 or later on
+`PATH`. The Python client runs the bundled ceremony locally. No npm install is
+needed. The v1 clients `Banklink` and `AsyncBanklink` only need Python and httpx.
+
+In the Banklink dashboard, turn on v2 for a live API key. Use
+`BanklinkV2` to fetch once with a temporary key:
+
+```python
+import os
+from banklink import BanklinkV2, JobOptions
+
+with BanklinkV2(api_key=os.environ["BANKLINK_API_KEY"]) as client:
+    result = client.profiles.sync_once(
+        bank="fnb",
+        fields=collect_bank_login_privately(),
+        options=JobOptions(on_otp=collect_otp_privately, on_status=show_progress),
+    )
+```
+
+Implement the login, one-time PIN and progress functions in your application.
+For a saved connection, back up a seed before registering it with
+`client.keys.init(seed)`. Relink with `client.profiles.create()` or
+`client.link_requests.create()`. Load the seed as `key` and call
+`client.profiles.sync(profile_id)` from your own scheduler.
+
+Use the [Python v2 guide](https://docs.banklink.co.za/v2/python) for the full
+method reference, progress callbacks and hosted-result collection. Move
+recurring fetches before Banklink-key saved logins and Pulses end at
+**00:00 SAST on 10 December 2026**. See the
+[migration guide](https://docs.banklink.co.za/v2/migrating).
+
+## v1 quickstart
 
 ```python
 from banklink import Banklink
@@ -33,8 +66,8 @@ for txn in client.transactions.list_auto_paginate("acc_123"):
 balance = client.balances.get("acc_123")
 print(balance.balance, balance.currency)
 
-# Trigger an on-demand sync
-result = client.accounts.sync("acc_123")
+# Trigger an on-demand sync with fresh login details
+result = client.accounts.sync("acc_123", credentials=collect_bank_login_privately())
 print(f"Synced {result.synced} transactions, skipped {result.skipped}")
 ```
 
@@ -71,15 +104,30 @@ result = client.link.create(
     nickname="My FNB Account",
 )
 
-if result.type == "otp_required":
-    # Submit OTP if required
-    result = client.link.submit_otp(
-        session_token=result.session_token,
-        otp="123456",
-    )
-
 print("Linked:", result.profile_id, result.account_number)
 ```
+
+For Capitec, credentials are `{ "username": account_number }` and each sign-in
+needs a QR scan in the Capitec app. Pass an
+`on_progress` callback to `link.create` or `accounts.sync`:
+
+```python
+def progress(event):
+    if event["stage"] == "awaiting_qr_scan":
+        show_qr(event["qr"]["image"], event["qr"]["expiresAt"])
+    elif event["stage"] == "qr_expired":
+        if wants_new_code(event["retryUntil"]):
+            client.link.request_qr_retry(event["retryId"])
+
+result = client.link.create(
+    bank_id="capitec", credentials={"username": account_number}, on_progress=progress,
+)
+```
+
+`show_qr` and `wants_new_code` are your UI functions. Retry offers last 15 seconds,
+with three codes at most. Async clients also accept async callbacks and expose
+`await client.link.request_qr_retry(...)`. Without a progress callback, live
+Capitec returns `qr_handoff_required`. The old `submit_otp` method is removed.
 
 ## Hosted request links
 

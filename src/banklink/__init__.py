@@ -4,7 +4,16 @@ from __future__ import annotations
 
 from ._client import AsyncClient, SyncClient
 from .errors import (
+    ApprovalNotGivenError,
     AuthenticationError,
+    BankLoginFailedError,
+    CeremonyError,
+    JobExpiredError,
+    KeyMismatchError,
+    KeyRequiredError,
+    OnlineBankingDisabledError,
+    OtpRequiredError,
+    TicketInvalidError,
     BanklinkError,
     InsufficientCreditsError,
     NotFoundError,
@@ -12,6 +21,7 @@ from .errors import (
     RateLimitError,
     WebhookSignatureError,
 )
+from .v2 import BanklinkV2, JobOptions
 from .webhooks import SIGNATURE_HEADER, construct_event, verify_webhook_signature
 from .resources.accounts import AsyncAccounts, Accounts
 from .resources.balances import AsyncBalances, Balances
@@ -104,10 +114,20 @@ class AsyncBanklink:
         await self._http.close()
 
 
+# Keep the spellings exported by the original PyPI release.
+BankLink = Banklink
+AsyncBankLink = AsyncBanklink
+BankLinkError = BanklinkError
+
+
 __all__ = [
     # Clients
     "Banklink",
     "AsyncBanklink",
+    "BankLink",
+    "AsyncBankLink",
+    "BanklinkV2",
+    "JobOptions",
     # Types
     "Account",
     "Transaction",
@@ -118,6 +138,16 @@ __all__ = [
     "ListResponse",
     # Errors
     "BanklinkError",
+    "BankLinkError",
+    "CeremonyError",
+    "KeyRequiredError",
+    "KeyMismatchError",
+    "TicketInvalidError",
+    "OtpRequiredError",
+    "BankLoginFailedError",
+    "OnlineBankingDisabledError",
+    "ApprovalNotGivenError",
+    "JobExpiredError",
     "AuthenticationError",
     "InsufficientCreditsError",
     "NotFoundError",

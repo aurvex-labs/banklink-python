@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "banklink"
-version = "0.2.0"
+version = "0.3.0"
 description = "Official Banklink SDK for Python"
 readme = "README.md"
 license = {text = "MIT"}
@@ -15,4 +15,10 @@ dependencies = ["httpx>=0.24"]
 [project.urls]
 Homepage = "https://banklink.co.za"
 Repository = "https://github.com/aurvex-labs/banklink-python"
-Documentation = "https://banklink.co.za/docs"
+Documentation = "https://docs.banklink.co.za"
+
+[tool.hatch.build.targets.sdist.force-include]
+"src/banklink/_v2_bridge.cjs" = "src/banklink/_v2_bridge.cjs"
+
+[tool.hatch.build.targets.wheel.force-include]
+"src/banklink/_v2_bridge.cjs" = "banklink/_v2_bridge.cjs"

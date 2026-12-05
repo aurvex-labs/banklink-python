@@ -50,7 +50,6 @@ class LinkResult:
     type: str
     profile_id: Optional[str] = None
     account_number: Optional[str] = None
-    session_token: Optional[str] = None
     message: Optional[str] = None
 
 
