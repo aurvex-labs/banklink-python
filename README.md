@@ -14,7 +14,11 @@ Use `banklink` 0.3.0 or later, Python 3.9 or later, and Node.js 22 or later on
 `PATH`. The Python client runs the bundled ceremony locally. No npm install is
 needed. The v1 clients `Banklink` and `AsyncBanklink` only need Python and httpx.
 
-In the Banklink dashboard, turn on v2 for a live API key. Use
+To test against synthetic data, install `banklink` 0.4.0 or later from
+[PyPI](https://pypi.org/project/banklink/) and enable v2 on a test API key.
+Follow the [Python sandbox example](https://docs.banklink.co.za/v2/python#try-the-sandbox).
+
+For live data, turn on v2 for a live API key in the Banklink dashboard. Use
 `BanklinkV2` to fetch once with a temporary key:
 
 ```python
