@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+- Hosted requests: `link_requests.create` / `access_requests.create` (and `get`)
+  return a `url` ending in `#protocol=v2&kid=ck_…`, naming the customer key the
+  hosted page will lock the login to. Send the URL unchanged. `create` raises
+  `KeyMismatchError` (and revokes the new link) if the API answers with a different
+  key than the `customer_key_id` you passed.
+- v2 sandbox: `BanklinkV2` with a test key (`sk_test_…`) that has the `v2` scope runs every v2 call
+  against synthetic data, with the same results, progress events and errors as live. No bank is
+  contacted and nothing is billed. Results are sealed to your test customer key and decrypted
+  locally, as in live. Built from `@banklink/sdk` 0.8.0.
+- With a test key the customer key is derived from the seed under a sandbox label, so a test-key
+  client can never unwrap a live saved login. Use a separate seed for test mode all the same.
+- With a test key, `profiles.create` and `profiles.sync_once` accept only the sandbox test
+  usernames and raise `SandboxLoginOnlyError` before any request otherwise. Every other field
+  is replaced with a fixed test value before anything is encrypted.
+- Hosted request URLs must be on the hosted page (`hosted_origin`, default
+  `https://link.banklink.co.za`) with a token matching the key's mode, or `HostedUrlInvalidError`
+  is raised (and a link just created is revoked).
+
 ## 0.3.0
 
 - Added the synchronous `BanklinkV2` client for one-off fetches, saved connections,

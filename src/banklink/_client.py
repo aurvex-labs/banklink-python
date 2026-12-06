@@ -18,7 +18,7 @@ from .errors import (
 )
 
 _DEFAULT_BASE_URL = "https://api.banklink.co.za/v1"
-_USER_AGENT = "banklink-python/0.3.0"
+_USER_AGENT = "banklink-python/0.4.0"
 
 _ERROR_MAP = {
     401: AuthenticationError,

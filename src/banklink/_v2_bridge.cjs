@@ -10514,7 +10514,7 @@ var JobExpiredError = class extends CeremonyError2 {
     super("job_expired");
   }
 };
-var safeCodes = /* @__PURE__ */ new Set(["unauthorized", "forbidden", "key_exists", "profile_exists", "profile_not_found", "job_not_found", "job_exists", "approval_invalid", "worker_busy", "payload_too_large", "rotation_incomplete", "rotation_conflict", "invalid_request", "not_found", "bank_unavailable", "otp_invalid", "decrypt_failed", "release_invalid", "worker_session_lost", "rate_limited", "ip_not_allowed", "test_key_not_supported", "org_not_verified", "request_not_completed", "result_unavailable", "customer_key_required", "customer_key_not_found", "customer_key_not_active", "request_unavailable"]);
+var safeCodes = /* @__PURE__ */ new Set(["unauthorized", "forbidden", "key_exists", "profile_exists", "profile_not_found", "job_not_found", "job_exists", "approval_invalid", "worker_busy", "payload_too_large", "rotation_incomplete", "rotation_conflict", "invalid_request", "not_found", "bank_unavailable", "otp_invalid", "decrypt_failed", "release_invalid", "worker_session_lost", "rate_limited", "ip_not_allowed", "test_key_not_supported", "org_not_verified", "request_not_completed", "result_unavailable", "customer_key_required", "customer_key_not_found", "customer_key_not_active", "request_unavailable", "sandbox_limit"]);
 function error(code, status = 0) {
   if (code === "key_required") return new KeyRequiredError();
   if (code === "kid_mismatch") return new KeyMismatchError();
@@ -10524,7 +10524,53 @@ function error(code, status = 0) {
   if (code === "approval_not_given") return new ApprovalNotGivenError();
   return new CeremonyError2(typeof code === "string" && safeCodes.has(code) ? code : "api_error", status);
 }
+var SANDBOX_ROOT_KEYS = Object.freeze([
+  Object.freeze({ rootKeyId: "wr_3ayzkIWpoMit2QI5", publicKey: "1rRrD2lgg367OE2a05XvoYkTe2Rbr-rfskzc9KBP6Ls", label: "sandbox-root" })
+]);
+var isTestKey = (apiKey) => apiKey.startsWith("sk_test_");
+var SANDBOX_USERNAMES = /* @__PURE__ */ new Set([
+  "user_good",
+  "user_many",
+  "user_bad",
+  "user_locked",
+  "user_banking_off",
+  "user_approve",
+  "user_noapprove",
+  "user_qr_retry",
+  "user_noscan",
+  "user_otp",
+  "user_unavailable"
+]);
+var SANDBOX_SEED_INFO = "banklink v2 sandbox customer key";
+var sandboxSeed = (raw) => new Uint8Array((0, import_node_crypto.hkdfSync)("sha256", raw, new Uint8Array(0), SANDBOX_SEED_INFO, 32));
+var SandboxLoginOnlyError = class extends CeremonyError2 {
+  constructor() {
+    super("sandbox_login_only");
+  }
+};
+var HostedUrlInvalidError = class extends CeremonyError2 {
+  constructor() {
+    super("hosted_url_invalid");
+  }
+};
+var HOSTED_ORIGIN = "https://link.banklink.co.za";
+var HOSTED_TOKENS = {
+  live: { link: /^lr2?_[0-9a-f]{48}$/, access: /^ar2?_[0-9a-f]{48}$/ },
+  test: { link: /^lr2_test_[0-9a-f]{48}$/, access: /^ar2_test_[0-9a-f]{48}$/ }
+};
+var sandboxSecret = (login) => `sandbox-${login}`;
+function sandboxFields(fields) {
+  const login = String(fields?.username ?? fields?.identifier ?? "").trim();
+  if (!SANDBOX_USERNAMES.has(login)) throw new SandboxLoginOnlyError();
+  return Object.fromEntries(Object.keys(fields).map((name) => [name, name === "username" || name === "identifier" ? login : sandboxSecret(login)]));
+}
 var segment = (id2) => encodeURIComponent(id2);
+function bindHostedUrl(url, kid) {
+  if (!/^ck_[A-Za-z0-9_-]{22}$/.test(kid)) throw new KeyMismatchError();
+  const u = new URL(url);
+  u.hash = new URLSearchParams({ protocol: "v2", kid }).toString();
+  return u.toString();
+}
 function progress(p, requestRetry) {
   if (p?.stage === "awaiting_qr_scan" && typeof p.qrImage === "string" && p.qrImage.length <= 2e5 && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(p.qrImage) && typeof p.qrExpiresAt === "string" && Number.isFinite(Date.parse(p.qrExpiresAt)) && Number.isSafeInteger(p.qrAttempt) && p.qrAttempt > 0)
     return { stage: "awaiting_qr_scan", image: p.qrImage, expiresAt: p.qrExpiresAt, attempt: p.qrAttempt };
@@ -10543,24 +10589,34 @@ var BanklinkV2 = class {
     this.base = (options.baseUrl ?? "https://api.banklink.co.za/v2").replace(/\/$/, "");
     const url = new URL(this.base);
     if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) throw new CeremonyError2("invalid_options");
+    let hosted;
+    try {
+      hosted = new URL(options.hostedOrigin ?? HOSTED_ORIGIN);
+    } catch {
+      throw new CeremonyError2("invalid_options");
+    }
+    if (hosted.origin === "null" || hosted.protocol !== "https:" && !(hosted.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(hosted.hostname))) throw new CeremonyError2("invalid_options");
+    this.hostedOrigin = hosted.origin;
     for (const n of [options.timeoutMs, options.requestTimeoutMs, options.pollIntervalMs]) if (n !== void 0 && (!Number.isFinite(n) || n <= 0)) throw new CeremonyError2("invalid_options");
   }
   options;
   seed;
   highest = 0;
   base;
+  hostedOrigin;
   get suite() {
     return this.options.postQuantum === false ? 1 : 2;
   }
   /**
-   * Keys from the seed. With `kid`, whichever suite's key has that kid (a seed may be registered under
+   * Keys from the seed (with a test key: from its sandbox derivation, see SANDBOX_SEED_INFO). With `kid`, whichever suite's key has that kid (a seed may be registered under
    * suite 1 or 2); otherwise the suite this client registers new keys with.
    */
   async local(seed, kid, suite) {
     try {
       const value = seed ?? this.seed ?? await this.options.keyProvider?.();
       if (!value) throw new KeyRequiredError();
-      const raw = decodeSeed(value);
+      const decoded = decodeSeed(value), raw = isTestKey(this.options.apiKey) ? sandboxSeed(decoded) : decoded;
+      if (raw !== decoded) decoded.fill(0);
       try {
         if (kid === void 0) return deriveCustomerKeys(raw, { suite: suite ?? this.suite });
         const k = deriveCustomerKeysForKid(raw, kid);
@@ -10646,6 +10702,7 @@ var BanklinkV2 = class {
   }
   async hosts(signal) {
     try {
+      if (isTestKey(this.options.apiKey)) return verifyHostList(await this.http("/worker-hosts?mode=test", "GET", void 0, signal), { rootKeys: SANDBOX_ROOT_KEYS });
       this.highest = Math.max(this.highest, await this.options.hostVersionCache?.read() ?? 0);
       const hosts = verifyHostList(await this.http("/worker-hosts", "GET", void 0, signal), { minVersion: this.highest, allowTestRoot: this.options.test?.allowTestRoot === true });
       this.highest = hosts.version;
@@ -10736,10 +10793,55 @@ var BanklinkV2 = class {
     }
   };
   banks = { list: () => this.http("/banks") };
+  /**
+   * Writes the key binding into a hosted request's url from what this client knows. On create: the key
+   * id the caller asked for, and the configured seed (`key`) must be able to open what the link
+   * produces. Without either, and on get, it binds the key the API reported for the link.
+   */
+  async bindHosted(r, kind, check) {
+    const url = this.hostedPage(r, kind);
+    const kid = r.customerKeyId;
+    if (check?.expected !== void 0 && kid !== check.expected) throw new KeyMismatchError();
+    if (!kid) {
+      url.hash = "protocol=v2";
+      return { ...r, url: url.toString() };
+    }
+    if (check && this.seed) await this.local(this.seed, kid);
+    return { ...r, url: bindHostedUrl(url.toString(), kid) };
+  }
+  /**
+   * The API's hosted URL, accepted only on the hosted page's origin, with nothing but a request token
+   * of this kind whose mode is the API key's: a live key never hands out a test link (which the page
+   * would run against the sandbox's public root), and a test key never a live one. The API's
+   * fragment is dropped; bindHosted writes its own.
+   */
+  hostedPage(r, kind) {
+    let u;
+    try {
+      u = new URL(String(r?.url));
+    } catch {
+      throw new HostedUrlInvalidError();
+    }
+    const token = u.searchParams.get("request") ?? "", mode = isTestKey(this.options.apiKey) ? "test" : "live";
+    if (r.kind !== kind || u.origin !== this.hostedOrigin || u.username || u.password || u.pathname !== "/" || [...u.searchParams.keys()].join() !== "request" || !HOSTED_TOKENS[mode][kind].test(token))
+      throw new HostedUrlInvalidError();
+    u.hash = "";
+    return u;
+  }
   hostedRequests(path) {
+    const kind = path === "link-requests" ? "link" : "access";
     return {
-      create: (input) => this.http(`/${path}`, "POST", input),
-      get: (id2) => this.http(`/${path}/${segment(id2)}`),
+      create: async (input) => {
+        const r = await this.http(`/${path}`, "POST", input);
+        try {
+          return await this.bindHosted(r, kind, { expected: input.customerKeyId });
+        } catch (e) {
+          await this.http(`/${path}/${segment(r.id)}`, "DELETE").catch(() => {
+          });
+          throw e;
+        }
+      },
+      get: async (id2) => this.bindHosted(await this.http(`/${path}/${segment(id2)}`), kind),
       revoke: async (id2) => {
         await this.http(`/${path}/${segment(id2)}`, "DELETE");
       },
@@ -10781,6 +10883,7 @@ var BanklinkV2 = class {
       await this.http(`/profiles/${segment(id2)}`, "DELETE");
     },
     create: async (input) => {
+      input = { ...input, fields: this.sendable(input.fields) };
       const info = await this.keys.current(), keys = await this.local(void 0, info.kid), id2 = (0, import_node_crypto.randomUUID)();
       const envelope = await createEnvelope({ v: 1, fields: input.fields }, { orgId: info.orgId, profileId: id2, bankId: input.bank, credentialVersion: 1 }, keys);
       let data;
@@ -10803,6 +10906,7 @@ var BanklinkV2 = class {
      * for this job, the result is sealed to it, and it's wiped when the job ends.
      */
     syncOnce: async (input) => {
+      input = { ...input, fields: this.sendable(input.fields) };
       const orgId = await this.org(), seed = generateSeed(), keys = deriveCustomerKeys(seed, { suite: this.suite });
       seed.fill(0);
       try {
@@ -10814,6 +10918,10 @@ var BanklinkV2 = class {
       }
     }
   };
+  /** With a test key, only the synthetic sandbox fields (sandboxFields) are ever sealed; live keys send what they're given. */
+  sendable(fields) {
+    return isTestKey(this.options.apiKey) ? sandboxFields(fields) : fields;
+  }
   async saved(id2, operation, opts2) {
     const info = await this.keys.current(), keys = await this.local(void 0, info.kid), p = await this.http(`/profiles/${segment(id2)}`);
     if (p.id !== id2) throw new TicketInvalidError();

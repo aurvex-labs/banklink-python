@@ -149,7 +149,12 @@ class HostedRequests(_Resources):
         date_from: str | None = None, date_to: str | None = None, expires_at: str | None = None,
         redirect_url: str | None = None, webhook_url: str | None = None,
     ) -> dict[str, Any]:
-        """Create a hosted request and return its URL and metadata."""
+        """Create a hosted request and return its URL and metadata.
+
+        The URL ends in ``#protocol=v2&kid=ck_...``: the customer key the hosted page
+        will lock the login to. Send it unchanged. Pass ``customer_key_id`` for the
+        strongest binding.
+        """
         return self._call("create", _present(
             reference=reference, bankId=bank_id, customerKeyId=customer_key_id,
             dateFrom=date_from, dateTo=date_to, expiresAt=expires_at,
@@ -177,9 +182,12 @@ class BanklinkV2:
         self, api_key: str, *, key: str | None = None,
         base_url: str = "https://api.banklink.co.za/v2", post_quantum: bool = True,
         timeout: float = 240, request_timeout: float = 10, poll_interval: float = 0.25,
+        hosted_origin: str | None = None,
     ) -> None:
+        # hosted_origin: the hosted page's origin (default https://link.banklink.co.za); hosted
+        # request URLs on any other origin are refused. Change it only for a local stack.
         self._bridge = Bridge(_present(
-            apiKey=api_key, key=key, baseUrl=base_url, postQuantum=post_quantum,
+            apiKey=api_key, key=key, baseUrl=base_url, postQuantum=post_quantum, hostedOrigin=hosted_origin,
             timeoutMs=_milliseconds(timeout), requestTimeoutMs=_milliseconds(request_timeout),
             pollIntervalMs=_milliseconds(poll_interval),
         ))

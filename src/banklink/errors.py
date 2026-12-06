@@ -89,6 +89,15 @@ class JobExpiredError(CeremonyError):
     """The bank job ran past its signed expiry."""
 
 
+class SandboxLoginOnlyError(CeremonyError):
+    """A test key was given a login that isn't a sandbox test username. Nothing was sent."""
+
+
+class HostedUrlInvalidError(CeremonyError):
+    """The API returned a hosted link this client won't hand out (wrong origin, token kind or
+    mode for this API key). A link just created is revoked."""
+
+
 def v2_error(event: dict) -> CeremonyError:
     code = event["code"]
     error_type = {
@@ -100,6 +109,8 @@ def v2_error(event: dict) -> CeremonyError:
         "online_banking_disabled": OnlineBankingDisabledError,
         "approval_not_given": ApprovalNotGivenError,
         "job_expired": JobExpiredError,
+        "sandbox_login_only": SandboxLoginOnlyError,
+        "hosted_url_invalid": HostedUrlInvalidError,
     }.get(code, CeremonyError)
     delay = event.get("retryAfterMs")
     return error_type(code, event["status"], retry_after=None if delay is None else delay / 1000)
